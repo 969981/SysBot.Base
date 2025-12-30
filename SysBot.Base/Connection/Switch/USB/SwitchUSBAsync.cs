@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
@@ -10,12 +10,15 @@ namespace SysBot.Base;
 
 /// <summary>
 /// Connection to a Nintendo Switch hosting the sys-module via USB.
+/// 通过 USB 连接到托管 sys-module 的 Nintendo Switch。
 /// </summary>
 /// <remarks>
 /// Interactions are performed asynchronously.
+/// 交互以异步方式执行。
 /// </remarks>
 public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectionAsync
 {
+    /// <inheritdoc/>
     public ValueTask<int> SendAsync(byte[] data, CancellationToken token)
     {
         Debug.Assert(data.Length < MaximumTransferSize);
@@ -23,18 +26,34 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         return new ValueTask<int>(res);
     }
 
+    /// <inheritdoc/>
     public Task<byte[]> ReadBytesAsync(uint offset, int length, CancellationToken token) => Task.Run(() => Read(Heap, offset, length), token);
+
+    /// <inheritdoc/>
     public Task<byte[]> ReadBytesMainAsync(ulong offset, int length, CancellationToken token) => Task.Run(() => Read(Main, offset, length), token);
+
+    /// <inheritdoc/>
     public Task<byte[]> ReadBytesAbsoluteAsync(ulong offset, int length, CancellationToken token) => Task.Run(() => Read(Absolute, offset, length), token);
 
+    /// <inheritdoc/>
     public Task<byte[]> ReadBytesMultiAsync(IReadOnlyDictionary<ulong, int> offsetSizes, CancellationToken token) => Task.Run(() => ReadMulti(Heap, offsetSizes), token);
+
+    /// <inheritdoc/>
     public Task<byte[]> ReadBytesMainMultiAsync(IReadOnlyDictionary<ulong, int> offsetSizes, CancellationToken token) => Task.Run(() => ReadMulti(Main, offsetSizes), token);
+
+    /// <inheritdoc/>
     public Task<byte[]> ReadBytesAbsoluteMultiAsync(IReadOnlyDictionary<ulong, int> offsetSizes, CancellationToken token) => Task.Run(() => ReadMulti(Absolute, offsetSizes), token);
 
+    /// <inheritdoc/>
     public Task WriteBytesAsync(byte[] data, uint offset, CancellationToken token) => Task.Run(() => Write(Heap, data, offset), token);
+
+    /// <inheritdoc/>
     public Task WriteBytesMainAsync(byte[] data, ulong offset, CancellationToken token) => Task.Run(() => Write(Main, data, offset), token);
+
+    /// <inheritdoc/>
     public Task WriteBytesAbsoluteAsync(byte[] data, ulong offset, CancellationToken token) => Task.Run(() => Write(Absolute, data, offset), token);
 
+    /// <inheritdoc/>
     public Task<ulong> GetMainNsoBaseAsync(CancellationToken token)
     {
         return Task.Run(() =>
@@ -45,6 +64,7 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task<ulong> GetHeapBaseAsync(CancellationToken token)
     {
         return Task.Run(() =>
@@ -55,6 +75,7 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task<string> GetTitleID(CancellationToken token)
     {
         return Task.Run(() =>
@@ -65,6 +86,7 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task<string> GetBotbaseVersion(CancellationToken token)
     {
         return Task.Run(() =>
@@ -75,6 +97,7 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task<string> GetGameInfo(string info, CancellationToken token)
     {
         return Task.Run(() =>
@@ -85,6 +108,7 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task<bool> IsProgramRunning(ulong pid, CancellationToken token)
     {
         return Task.Run(() =>
@@ -95,6 +119,7 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task<byte[]> ReadRaw(byte[] command, int length, CancellationToken token)
     {
         return Task.Run(() =>
@@ -104,11 +129,13 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task SendRaw(byte[] command, CancellationToken token)
     {
         return Task.Run(() => Send(command), token);
     }
 
+    /// <inheritdoc/>
     public Task<byte[]> PointerPeek(int size, IEnumerable<long> jumps, CancellationToken token)
     {
         return Task.Run(() =>
@@ -118,11 +145,13 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task PointerPoke(byte[] data, IEnumerable<long> jumps, CancellationToken token)
     {
         return Task.Run(() => Send(SwitchCommand.PointerPoke(jumps, data, false)), token);
     }
 
+    /// <inheritdoc/>
     public Task<ulong> PointerAll(IEnumerable<long> jumps, CancellationToken token)
     {
         return Task.Run(() =>
@@ -133,6 +162,7 @@ public sealed class SwitchUSBAsync(int Port) : SwitchUSB(Port), ISwitchConnectio
         }, token);
     }
 
+    /// <inheritdoc/>
     public Task<ulong> PointerRelative(IEnumerable<long> jumps, CancellationToken token)
     {
         return Task.Run(() =>

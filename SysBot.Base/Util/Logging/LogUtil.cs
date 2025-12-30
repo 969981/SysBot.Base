@@ -1,4 +1,4 @@
-using NLog;
+﻿using NLog;
 using NLog.Config;
 using NLog.Targets;
 using System;
@@ -10,6 +10,7 @@ namespace SysBot.Base;
 
 /// <summary>
 /// Logic wrapper to handle logging (via NLog).
+/// 处理日志记录的逻辑包装器(通过 NLog)。
 /// </summary>
 public static class LogUtil
 {
@@ -40,25 +41,56 @@ public static class LogUtil
     }
 
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
+
+    /// <summary>
+    /// Logs a text message at Info level.
+    /// 在 Info 级别记录文本消息。
+    /// </summary>
+    /// <param name="message">The message to log. 要记录的消息。</param>
     public static void LogText(string message) => Logger.Log(LogLevel.Info, message);
 
-    // hook in here if you want to forward the message elsewhere???
+    /// <summary>
+    /// List of log forwarders to forward messages to external destinations.
+    /// 用于将消息转发到外部目标的日志转发器列表。
+    /// </summary>
     public static readonly List<ILogForwarder> Forwarders = [];
 
+    /// <summary>
+    /// Gets the timestamp of the last logged message.
+    /// 获取最后一条记录消息的时间戳。
+    /// </summary>
     public static DateTime LastLogged { get; private set; } = DateTime.Now;
 
+    /// <summary>
+    /// Logs an error message with identity.
+    /// 使用标识记录错误消息。
+    /// </summary>
+    /// <param name="message">The error message to log. 要记录的错误消息。</param>
+    /// <param name="identity">The identity of the source. 源的标识。</param>
     public static void LogError(string message, string identity)
     {
         Logger.Log(LogLevel.Error, $"{identity} {message}");
         Log(message, identity);
     }
 
+    /// <summary>
+    /// Logs an informational message with identity.
+    /// 使用标识记录信息消息。
+    /// </summary>
+    /// <param name="message">The info message to log. 要记录的信息消息。</param>
+    /// <param name="identity">The identity of the source. 源的标识。</param>
     public static void LogInfo(string message, string identity)
     {
         Logger.Log(LogLevel.Info, $"{identity} {message}");
         Log(message, identity);
     }
 
+    /// <summary>
+    /// Forwards a log message to all registered forwarders.
+    /// 将日志消息转发到所有已注册的转发器。
+    /// </summary>
+    /// <param name="message">The message to forward. 要转发的消息。</param>
+    /// <param name="identity">The identity of the source. 源的标识。</param>
     private static void Log(string message, string identity)
     {
         foreach (var fwd in Forwarders)
@@ -77,6 +109,12 @@ public static class LogUtil
         LastLogged = DateTime.Now;
     }
 
+    /// <summary>
+    /// Safely logs an exception with all inner exceptions.
+    /// 安全地记录异常及其所有内部异常。
+    /// </summary>
+    /// <param name="exception">The exception to log. 要记录的异常。</param>
+    /// <param name="identity">The identity of the source. 源的标识。</param>
     public static void LogSafe(Exception exception, string identity)
     {
         Logger.Log(LogLevel.Error, $"Exception from {identity}:");

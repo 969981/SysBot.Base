@@ -9,43 +9,65 @@ namespace SysBot.Base;
 
 /// <summary>
 /// Abstract class representing the communication over USB.
+/// 表示通过 USB 进行通信的抽象类。
 /// </summary>
 public abstract class SwitchUSB : IConsoleConnection
 {
+    /// <inheritdoc/>
     public string Name { get; }
+
+    /// <inheritdoc/>
     public string Label { get; set; }
+
+    /// <inheritdoc/>
     public bool Connected { get; protected set; }
+
     private readonly int Port;
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SwitchUSB"/> class.
+    /// 初始化 <see cref="SwitchUSB"/> 类的新实例。
+    /// </summary>
+    /// <param name="port">The USB port number. USB 端口号。</param>
     protected SwitchUSB(int port)
     {
         Port = port;
         Name = Label = $"USB-{port}";
     }
 
+    /// <inheritdoc/>
     public void Log(string message) => LogInfo(message);
+
+    /// <inheritdoc/>
     public void LogInfo(string message) => LogUtil.LogInfo(message, Label);
+
+    /// <inheritdoc/>
     public void LogError(string message) => LogUtil.LogError(message, Label);
 
     private UsbDevice? SwDevice;
     private UsbEndpointReader? reader;
     private UsbEndpointWriter? writer;
 
+    /// <inheritdoc/>
     public int MaximumTransferSize { get; set; } = 0x1C0;
+
+    /// <inheritdoc/>
     public int BaseDelay { get; set; } = 1;
+
+    /// <inheritdoc/>
     public int DelayFactor { get; set; } = 1000;
 
     private readonly object _sync = new();
     private static readonly object _registry = new();
-    //private readonly object _sync = new();
-    //private static readonly object _registry = new();
 
+    /// <inheritdoc/>
     public void Reset()
     {
         Disconnect();
         Connect();
     }
 
+    /// <inheritdoc/>
     public void Connect()
     {
         SwDevice = TryFindUSB();
@@ -57,6 +79,7 @@ public abstract class SwitchUSB : IConsoleConnection
         lock (_sync)
         {
             // UsbRegistryInfo is only supported on Windows.
+            // UsbRegistryInfo 仅在 Windows 上受支持。
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !usb.UsbRegistryInfo!.IsAlive)
                 usb.ResetDevice();
 
@@ -77,6 +100,11 @@ public abstract class SwitchUSB : IConsoleConnection
         }
     }
 
+    /// <summary>
+    /// Attempts to find the USB device.
+    /// 尝试查找 USB 设备。
+    /// </summary>
+    /// <returns>The USB device if found; otherwise, null. 如果找到则返回 USB 设备,否则返回 null。</returns>
     private UsbDevice? TryFindUSB()
     {
         lock (_registry)
@@ -91,6 +119,7 @@ public abstract class SwitchUSB : IConsoleConnection
                     continue;
 
                 // Only Windows supports reading the port number from the registry.
+                // 只有 Windows 支持从注册表读取端口号。
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 {
                     ur.DeviceProperties.TryGetValue("Address", out var addr);
@@ -104,6 +133,7 @@ public abstract class SwitchUSB : IConsoleConnection
         return null;
     }
 
+    /// <inheritdoc/>
     public void Disconnect()
     {
         lock (_sync)
@@ -124,18 +154,34 @@ public abstract class SwitchUSB : IConsoleConnection
         }
     }
 
+    /// <summary>
+    /// Sends a buffer to the USB device.
+    /// 向 USB 设备发送缓冲区。
+    /// </summary>
+    /// <param name="buffer">The buffer to send. 要发送的缓冲区。</param>
+    /// <returns>The number of bytes sent. 已发送的字节数。</returns>
     public int Send(byte[] buffer)
     {
         lock (_sync)
             return SendInternal(buffer);
     }
 
+    /// <summary>
+    /// Reads data from the USB device.
+    /// 从 USB 设备读取数据。
+    /// </summary>
+    /// <param name="buffer">The buffer to read into. 要读入的缓冲区。</param>
+    /// <returns>The number of bytes read. 已读取的字节数。</returns>
     public int Read(byte[] buffer)
     {
         lock (_sync)
             return ReadInternal(buffer);
     }
 
+    /// <summary>
+    /// Reads bytes from memory using the specified command builder.
+    /// 使用指定的命令构建器从内存读取字节。
+    /// </summary>
     protected byte[] Read(ICommandBuilder b, ulong offset, int length)
     {
         var cmd = b.Peek(offset, length, false);
@@ -143,6 +189,10 @@ public abstract class SwitchUSB : IConsoleConnection
         return ReadBulkUSB();
     }
 
+    /// <summary>
+    /// Reads multiple memory regions in a single operation.
+    /// 在单个操作中读取多个内存区域。
+    /// </summary>
     protected byte[] ReadMulti(ICommandBuilder b, IReadOnlyDictionary<ulong, int> offsetSizes)
     {
         var cmd = b.PeekMulti(offsetSizes, false);
@@ -150,9 +200,15 @@ public abstract class SwitchUSB : IConsoleConnection
         return ReadBulkUSB();
     }
 
+    /// <summary>
+    /// Reads bulk data from the USB device.
+    /// 从 USB 设备读取批量数据。
+    /// </summary>
+    /// <returns>The read data. 读取的数据。</returns>
     protected byte[] ReadBulkUSB()
     {
         // Give it time to push back.
+        // 给它时间推送数据。
         Thread.Sleep(1);
 
         lock (_sync)
@@ -161,6 +217,7 @@ public abstract class SwitchUSB : IConsoleConnection
                 throw new Exception("USB device not found or not connected.");
 
             // Let usb-botbase tell us the response size.
+            // 让 usb-botbase 告诉我们响应大小。
             byte[] sizeOfReturn = new byte[4];
             reader.Read(sizeOfReturn, 5000, out _);
 
@@ -168,6 +225,7 @@ public abstract class SwitchUSB : IConsoleConnection
             byte[] buffer = new byte[size];
 
             // Loop until we have read everything.
+            // 循环直到读取所有内容。
             int transfSize = 0;
             while (transfSize < size)
             {
@@ -184,6 +242,10 @@ public abstract class SwitchUSB : IConsoleConnection
         }
     }
 
+    /// <summary>
+    /// Writes bytes to memory using the specified command builder.
+    /// 使用指定的命令构建器向内存写入字节。
+    /// </summary>
     protected void Write(ICommandBuilder b, ReadOnlySpan<byte> data, ulong offset)
     {
         if (data.Length > MaximumTransferSize)
@@ -192,6 +254,10 @@ public abstract class SwitchUSB : IConsoleConnection
             WriteSmall(b, data, offset);
     }
 
+    /// <summary>
+    /// Writes a small amount of data to memory.
+    /// 向内存写入少量数据。
+    /// </summary>
     public void WriteSmall(ICommandBuilder b, ReadOnlySpan<byte> data, ulong offset)
     {
         lock (_sync)
@@ -202,6 +268,10 @@ public abstract class SwitchUSB : IConsoleConnection
         }
     }
 
+    /// <summary>
+    /// Internal method to read data from the USB device.
+    /// 从 USB 设备读取数据的内部方法。
+    /// </summary>
     private int ReadInternal(byte[] buffer)
     {
         byte[] sizeOfReturn = new byte[4];
@@ -213,6 +283,10 @@ public abstract class SwitchUSB : IConsoleConnection
         return lenVal;
     }
 
+    /// <summary>
+    /// Internal method to send data to the USB device.
+    /// 向 USB 设备发送数据的内部方法。
+    /// </summary>
     private int SendInternal(byte[] buffer)
     {
         if (writer == null)
@@ -234,6 +308,10 @@ public abstract class SwitchUSB : IConsoleConnection
         return l;
     }
 
+    /// <summary>
+    /// Writes a large amount of data to memory in chunks.
+    /// 以块的形式向内存写入大量数据。
+    /// </summary>
     private void WriteLarge(ICommandBuilder b, ReadOnlySpan<byte> data, ulong offset)
     {
         while (data.Length != 0)
