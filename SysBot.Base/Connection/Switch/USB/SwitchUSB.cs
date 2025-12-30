@@ -1,9 +1,9 @@
-﻿using System;
+﻿using LibUsbDotNet;
+using LibUsbDotNet.Main;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using LibUsbDotNet;
-using LibUsbDotNet.Main;
 
 namespace SysBot.Base
 {
@@ -24,7 +24,9 @@ namespace SysBot.Base
         }
 
         public void Log(string message) => LogInfo(message);
+
         public void LogInfo(string message) => LogUtil.LogInfo(message, Label);
+
         public void LogError(string message) => LogUtil.LogError(message, Label);
 
         private UsbDevice? SwDevice;

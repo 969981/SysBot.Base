@@ -1,11 +1,12 @@
 ﻿using System;
-using System.Text;
+using System.Buffers;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Collections.Generic;
 using static SysBot.Base.SwitchOffsetType;
 
 namespace SysBot.Base
@@ -18,7 +19,14 @@ namespace SysBot.Base
     /// </remarks>
     public sealed class SwitchSocketAsync : SwitchSocket, ISwitchConnectionAsync
     {
-        public SwitchSocketAsync(IWirelessConnectionConfig cfg) : base(cfg) { }
+        private SwitchSocketAsync(IWirelessConnectionConfig cfg) : base(cfg)
+        {
+        }
+
+        public static SwitchSocketAsync CreateInstance(IWirelessConnectionConfig cfg)
+        {
+            return new SwitchSocketAsync(cfg);
+        }
 
         public override void Connect()
         {
@@ -29,84 +37,126 @@ namespace SysBot.Base
             }
 
             Log("Connecting to device...");
-            Connection.Connect(Info.IP, Info.Port);
-            Log("Connected!");
-            Label = Name;
+            int retryCount = 0;
+            const int maxRetries = 10;
+
+            while (retryCount < maxRetries)
+            {
+                try
+                {
+                    IAsyncResult result = Connection.BeginConnect(Info.IP, Info.Port, null, null);
+                    bool success = result.AsyncWaitHandle.WaitOne(5000, true);
+                    if (!success || !Connection.Connected)
+                    {
+                        throw new Exception("Failed to connect to device.");
+                    }
+                    Connection.EndConnect(result);
+                    Log("Connected!");
+                    Label = Name;
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    retryCount++;
+                    Log($"Connection attempt {retryCount} failed: {ex.Message}");
+                    if (retryCount >= maxRetries)
+                    {
+                        throw;
+                    }
+                    Task.Delay(1000 * retryCount).Wait(); // Wait before retrying
+                }
+            }
         }
 
         public override void Reset()
         {
-            var ip = Info.IP;
             if (Connected)
                 Disconnect();
-
-            // Socket will update "Connected" condition itself based on the success of the most recent read/write call.
-            // We want to ensure we initialize the Socket if we're resetting after a crash.
-            InitializeSocket();
-            Log("Connecting to device...");
-            var address = Dns.GetHostAddresses(ip);
-            foreach (IPAddress adr in address)
-            {
-                IPEndPoint ep = new(adr, Info.Port);
-                try
-                {
-                    Connection.Connect(ep);
-                }
-                catch
-                {
-                    return;
-                }
-                Log("Connected!");
-            }
+            else
+                InitializeSocket();
+            Connect();
         }
 
         public override void Disconnect()
         {
             Log("Disconnecting from device...");
-            Connection.Shutdown(SocketShutdown.Both);
-            try
+            IAsyncResult result = Connection.BeginDisconnect(false, null, null);
+            bool success = result.AsyncWaitHandle.WaitOne(5000, true);
+            if (!success || Connection.Connected)
             {
-                Connection.Disconnect(false);
+                InitializeSocket();
+                throw new Exception("Failed to disconnect from device.");
             }
-            catch
-            {
-                return;
-            }
-
+            Connection.EndDisconnect(result);
             Log("Disconnected! Resetting Socket.");
             InitializeSocket();
         }
 
-        private int Read(byte[] buffer)
+        /// <summary> Only call this if you are sending small commands. </summary>
+        public async Task<int> SendAsync(byte[] buffer, CancellationToken token)
         {
-            int br = Connection.Receive(buffer, 0, 1, SocketFlags.None);
-            while (buffer[br - 1] != (byte)'\n')
-                br += Connection.Receive(buffer, br, 1, SocketFlags.None);
-            return br;
+            return await RetryOperation(async (ct) => await Connection.SendAsync(buffer, ct).AsTask(), token);
         }
 
-        /// <summary> Only call this if you are sending small commands. </summary>
-        public async Task<int> SendAsync(byte[] buffer, CancellationToken token) => await Task.Run(() => Connection.Send(buffer), token).ConfigureAwait(false);
+        public async Task EnsureConnectedAsync(CancellationToken token)
+        {
+            if (!Connected)
+            {
+                Log("Connection lost. Attempting to reconnect...");
+                await RetryOperation(async (ct) =>
+                {
+                    Reset();
+                    Connect();
+                    return true;
+                }, token);
+            }
+        }
 
         private async Task<byte[]> ReadBytesFromCmdAsync(byte[] cmd, int length, CancellationToken token)
         {
-            await SendAsync(cmd, token).ConfigureAwait(false);
+            return await RetryOperation(async (ct) =>
+            {
+                await EnsureConnectedAsync(ct);
+                await SendAsync(cmd, ct).ConfigureAwait(false);
+                var size = (length * 2) + 1;
+                var buffer = ArrayPool<byte>.Shared.Rent(size);
+                try
+                {
+                    var mem = buffer.AsMemory()[..size];
+                    await Connection.ReceiveAsync(mem, ct);
+                    return DecodeResult(mem, length);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer, true);
+                }
+            }, token);
+        }
 
-            var buffer = new byte[(length * 2) + 1];
-            var _ = Read(buffer);
-            return Decoder.ConvertHexByteStringToBytes(buffer);
+        private static byte[] DecodeResult(ReadOnlyMemory<byte> buffer, int length)
+        {
+            var result = new byte[length];
+            var span = buffer.Span[..^1]; // Last byte is always a terminator
+            Decoder.LoadHexBytesTo(span, result, 2);
+            return result;
         }
 
         public async Task<byte[]> ReadBytesAsync(uint offset, int length, CancellationToken token) => await Read(offset, length, Heap, token).ConfigureAwait(false);
+
         public async Task<byte[]> ReadBytesMainAsync(ulong offset, int length, CancellationToken token) => await Read(offset, length, Main, token).ConfigureAwait(false);
+
         public async Task<byte[]> ReadBytesAbsoluteAsync(ulong offset, int length, CancellationToken token) => await Read(offset, length, Absolute, token).ConfigureAwait(false);
 
         public async Task<byte[]> ReadBytesMultiAsync(IReadOnlyDictionary<ulong, int> offsetSizes, CancellationToken token) => await ReadMulti(offsetSizes, Heap, token).ConfigureAwait(false);
+
         public async Task<byte[]> ReadBytesMainMultiAsync(IReadOnlyDictionary<ulong, int> offsetSizes, CancellationToken token) => await ReadMulti(offsetSizes, Main, token).ConfigureAwait(false);
+
         public async Task<byte[]> ReadBytesAbsoluteMultiAsync(IReadOnlyDictionary<ulong, int> offsetSizes, CancellationToken token) => await ReadMulti(offsetSizes, Absolute, token).ConfigureAwait(false);
 
         public async Task WriteBytesAsync(byte[] data, uint offset, CancellationToken token) => await Write(data, offset, Heap, token).ConfigureAwait(false);
+
         public async Task WriteBytesMainAsync(byte[] data, ulong offset, CancellationToken token) => await Write(data, offset, Main, token).ConfigureAwait(false);
+
         public async Task WriteBytesAbsoluteAsync(byte[] data, ulong offset, CancellationToken token) => await Write(data, offset, Absolute, token).ConfigureAwait(false);
 
         public async Task<ulong> GetMainNsoBaseAsync(CancellationToken token)
@@ -131,8 +181,9 @@ namespace SysBot.Base
 
         public async Task<string> GetBotbaseVersion(CancellationToken token)
         {
-            var bytes = await ReadRaw(SwitchCommand.GetBotbaseVersion(), 4, token).ConfigureAwait(false);
-            return Encoding.ASCII.GetString(bytes).Trim();
+            // Allows up to 9 characters for version, and trims extra '\0' if unused.
+            var bytes = await ReadRaw(SwitchCommand.GetBotbaseVersion(), 10, token).ConfigureAwait(false);
+            return Encoding.ASCII.GetString(bytes).Trim('\0');
         }
 
         public async Task<string> GetGameInfo(string info, CancellationToken token)
@@ -149,6 +200,7 @@ namespace SysBot.Base
 
         private async Task<byte[]> Read(ulong offset, int length, SwitchOffsetType type, CancellationToken token)
         {
+            await EnsureConnectedAsync(token);
             var method = type.GetReadMethod();
             if (length <= MaximumTransferSize)
             {
@@ -203,7 +255,7 @@ namespace SysBot.Base
         {
             await SendAsync(command, token).ConfigureAwait(false);
             var buffer = new byte[length];
-            var _ = Read(buffer);
+            await Connection.ReceiveAsync(buffer, token);
             return buffer;
         }
 
@@ -239,7 +291,6 @@ namespace SysBot.Base
         public async Task<byte[]> PixelPeek(CancellationToken token)
         {
             await SendAsync(SwitchCommand.PixelPeek(), token).ConfigureAwait(false);
-            await Task.Delay(Connection.ReceiveBufferSize / DelayFactor + BaseDelay, token).ConfigureAwait(false);
 
             var data = await FlexRead(token).ConfigureAwait(false);
             var result = Array.Empty<byte>();
@@ -288,6 +339,41 @@ namespace SysBot.Base
             var result = await ReadBytesFromCmdAsync(SwitchCommand.GetUnixTime(), 8, token).ConfigureAwait(false);
             Array.Reverse(result);
             return BitConverter.ToInt64(result, 0);
+        }
+
+        private void HandleDisconnect()
+        {
+            Log("Unexpected disconnection detected. Attempting to reconnect...");
+            try
+            {
+                Reset();
+                Connect();
+            }
+            catch (Exception ex)
+            {
+                LogError($"Failed to reconnect: {ex.Message}");
+            }
+        }
+
+        private async Task<T> RetryOperation<T>(Func<CancellationToken, Task<T>> operation, CancellationToken token, int maxRetries = 3)
+        {
+            int retryCount = 0;
+            while (true)
+            {
+                try
+                {
+                    return await operation(token);
+                }
+                catch (Exception ex) when (ex is SocketException or IOException)
+                {
+                    if (++retryCount > maxRetries)
+                        throw;
+
+                    int delay = (int)Math.Pow(2, retryCount) * 1000; // Exponential backoff
+                    Log($"Connection error. Retrying in {delay}ms. Attempt {retryCount} of {maxRetries}");
+                    await Task.Delay(delay, token);
+                }
+            }
         }
     }
 }
