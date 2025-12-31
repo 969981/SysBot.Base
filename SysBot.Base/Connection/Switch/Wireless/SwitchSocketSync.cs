@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Buffers;
 using System.Threading;
 using static SysBot.Base.SwitchOffsetTypeUtil;
@@ -6,13 +6,18 @@ using static SysBot.Base.SwitchOffsetTypeUtil;
 namespace SysBot.Base;
 
 /// <summary>
-/// Connection to a Nintendo Switch hosting the sys-module via a socket (Wi-Fi).
+/// 通过套接字（Wi-Fi）连接到托管sys-module的Nintendo Switch / Connection to a Nintendo Switch hosting the sys-module via a socket (Wi-Fi)
 /// </summary>
 /// <remarks>
-/// Interactions are performed synchronously.
+/// 以同步方式执行交互，适用于简单的顺序操作场景
+/// Interactions are performed synchronously, suitable for simple sequential operation scenarios
 /// </remarks>
 public sealed class SwitchSocketSync(IWirelessConnectionConfig cfg) : SwitchSocket(cfg), ISwitchConnectionSync
 {
+    /// <summary>
+    /// 连接到Switch设备 / Connects to Switch device
+    /// </summary>
+    /// <exception cref="Exception">连接失败时抛出 / Thrown when connection fails</exception>
     public override void Connect()
     {
         Log("Connecting to device...");
@@ -28,6 +33,10 @@ public sealed class SwitchSocketSync(IWirelessConnectionConfig cfg) : SwitchSock
         Label = Name;
     }
 
+    /// <summary>
+    /// 断开与Switch设备的连接 / Disconnects from Switch device
+    /// </summary>
+    /// <exception cref="Exception">断开连接失败时抛出 / Thrown when disconnection fails</exception>
     public override void Disconnect()
     {
         Log("Disconnecting from device...");

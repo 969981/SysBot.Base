@@ -1,4 +1,4 @@
-using LibUsbDotNet;
+﻿using LibUsbDotNet;
 using LibUsbDotNet.Main;
 using System;
 using System.Collections.Generic;
@@ -7,40 +7,88 @@ using System.Threading;
 namespace SysBot.Base;
 
 /// <summary>
-/// Abstract class representing the communication over USB.
+/// 通过USB通信的抽象基类 / Abstract class representing the communication over USB
 /// </summary>
+/// <remarks>
+/// 为USB连接提供基础的LibUsb管理功能，支持usb-botbase协议
+/// Provides basic LibUsb management functionality for USB connections, supports usb-botbase protocol
+/// </remarks>
 public abstract class SwitchUSB : IConsoleConnection
 {
+    /// <summary>
+    /// USB设备注册表的全局锁 / Global lock for USB device registry
+    /// </summary>
     private static readonly object _registry = new();
 
+    /// <summary>
+    /// 实例级别的同步锁 / Instance-level synchronization lock
+    /// </summary>
     private readonly object _sync = new();
 
+    /// <summary>
+    /// USB端口号 / USB port number
+    /// </summary>
     private readonly int Port;
 
+    /// <summary>
+    /// USB端点读取器 / USB endpoint reader
+    /// </summary>
     private UsbEndpointReader? reader;
 
+    /// <summary>
+    /// USB设备对象 / USB device object
+    /// </summary>
     private UsbDevice? SwDevice;
 
+    /// <summary>
+    /// USB端点写入器 / USB endpoint writer
+    /// </summary>
     private UsbEndpointWriter? writer;
 
+    /// <summary>
+    /// 初始化USB连接 / Initializes USB connection
+    /// </summary>
+    /// <param name="port">USB端口号 / USB port number</param>
     protected SwitchUSB(int port)
     {
         Port = port;
         Name = Label = $"USB-{port}";
     }
 
+    /// <summary>
+    /// 发送连续命令时的基本延迟（毫秒） / Base delay when sending successive commands (milliseconds)
+    /// </summary>
     public int BaseDelay { get; set; } = 1;
 
+    /// <summary>
+    /// 当前是否已连接 / Whether currently connected
+    /// </summary>
     public bool Connected { get; protected set; }
 
+    /// <summary>
+    /// 延迟因子，用于计算额外延迟 / Delay factor for calculating additional delay
+    /// </summary>
     public int DelayFactor { get; set; } = 1000;
 
+    /// <summary>
+    /// Bot的自定义标签 / Bot's custom label
+    /// </summary>
     public string Label { get; set; }
 
+    /// <summary>
+    /// 单个数据包的最大传输大小 / Maximum transfer size for a single packet
+    /// </summary>
     public int MaximumTransferSize { get; set; } = 0x1C0;
 
+    /// <summary>
+    /// Bot的内部名称 / Bot's internal name
+    /// </summary>
     public string Name { get; }
 
+    /// <summary>
+    /// 连接到USB设备 / Connects to USB device
+    /// </summary>
+    /// <exception cref="Exception">设备未找到或配置错误时抛出 / Thrown when device is not found or misconfigured</exception>
     public void Connect()
     {
         SwDevice = TryFindUSB();
@@ -71,6 +119,9 @@ public abstract class SwitchUSB : IConsoleConnection
         }
     }
 
+    /// <summary>
+    /// 断开USB设备连接 / Disconnects from USB device
+    /// </summary>
     public void Disconnect()
     {
         lock (_sync)

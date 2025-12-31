@@ -1,13 +1,14 @@
-using System;
+﻿using System;
 using static SysBot.Base.SwitchOffsetTypeUtil;
 
 namespace SysBot.Base;
 
 /// <summary>
-/// Connection to a Nintendo Switch hosting the sys-module via USB.
+/// 通过USB连接到托管sys-module的Nintendo Switch / Connection to a Nintendo Switch hosting the sys-module via USB
 /// </summary>
 /// <remarks>
-/// Interactions are performed synchronously.
+/// 以同步方式执行交互，使用usb-botbase协议
+/// Interactions are performed synchronously, using usb-botbase protocol
 /// </remarks>
 public sealed class SwitchUSBSync(int Port) : SwitchUSB(Port), ISwitchConnectionSync
 {

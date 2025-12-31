@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,10 +11,11 @@ using static SysBot.Base.SwitchOffsetTypeUtil;
 namespace SysBot.Base;
 
 /// <summary>
-/// Connection to a Nintendo Switch hosting the sys-module via a socket (Wi-Fi).
+/// 通过套接字（Wi-Fi）连接到托管sys-module的Nintendo Switch / Connection to a Nintendo Switch hosting the sys-module via a socket (Wi-Fi)
 /// </summary>
 /// <remarks>
-/// Interactions are performed asynchronously.
+/// 以异步方式执行交互，适用于需要高性能的场景
+/// Interactions are performed asynchronously, suitable for scenarios requiring high performance
 /// </remarks>
 public sealed class SwitchSocketAsync : SwitchSocket, ISwitchConnectionAsync
 {
@@ -22,11 +23,20 @@ public sealed class SwitchSocketAsync : SwitchSocket, ISwitchConnectionAsync
     {
     }
 
+    /// <summary>
+    /// 创建异步Socket连接实例 / Creates an asynchronous socket connection instance
+    /// </summary>
+    /// <param name="cfg">无线连接配置 / Wireless connection configuration</param>
+    /// <returns>异步Socket连接实例 / Asynchronous socket connection instance</returns>
     public static SwitchSocketAsync CreateInstance(IWirelessConnectionConfig cfg)
     {
         return new SwitchSocketAsync(cfg);
     }
 
+    /// <summary>
+    /// 连接到Switch设备 / Connects to Switch device
+    /// </summary>
+    /// <exception cref="Exception">连接失败时抛出 / Thrown when connection fails</exception>
     public override void Connect()
     {
         if (Connected)
@@ -48,6 +58,10 @@ public sealed class SwitchSocketAsync : SwitchSocket, ISwitchConnectionAsync
         Label = Name;
     }
 
+    /// <summary>
+    /// 断开与Switch设备的连接 / Disconnects from Switch device
+    /// </summary>
+    /// <exception cref="Exception">断开连接失败时抛出 / Thrown when disconnection fails</exception>
     public override void Disconnect()
     {
         Log("Disconnecting from device...");
